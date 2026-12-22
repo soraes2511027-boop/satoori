@@ -692,7 +692,7 @@ window.CONTENT = {
         },
         {
           "speaker": "손주",
-          "text": "(이불 속에서) 인나요? 누가 왔어요?"
+          "text": "(이불 속에서) 인나라요? 그게 뭐예요?"
         },
         {
           "speaker": "할머니",
@@ -1018,7 +1018,7 @@ window.CONTENT = {
       "prompt": "할아버지의 말은 무슨 뜻일까요?",
       "choices": [
         "배가 고픈가 보다",
-        "개가 배고프다",
+        "개를 키우고 싶다",
         "배가 가벼워졌다",
         "배고픈 개다"
       ],
@@ -1204,7 +1204,7 @@ window.CONTENT = {
       "lines": [
         {
           "speaker": "기사",
-          "text": "어여 와유, 지금 가능겨?"
+          "text": "어여 와유, 지금 가는겨?"
         },
         {
           "speaker": "승객",
@@ -1229,7 +1229,7 @@ window.CONTENT = {
         "제주도"
       ],
       "answerIndex": 1,
-      "explanation": "점드락 = 하루 종일.",
+      "explanation": "'점드락'(하루 종일)은 전라도 말.",
       "level": "창작",
       "sources": [
         "S07"
@@ -1997,8 +1997,8 @@ window.CONTENT = {
       el("div", { class: "source-head" }, el("strong", {}, "출처"), badges(item)),
       sourceLinks(item.sources));
 
-  const bubble = (line, index) =>
-    el("li", { class: index % 2 ? "bubble right" : "bubble" },
+  const bubble = (line, index, all) =>
+    el("li", { class: line.speaker === all[0].speaker ? "bubble" : "bubble right" },
       el("span", { class: "speaker" }, line.speaker),
       el("span", { class: "text" }, line.text));
 
@@ -2037,13 +2037,21 @@ window.CONTENT = {
     checked: quiz.checked,
   });
 
+  // 같은 표현이 나오는 퀴즈끼리는 한 판에 하나만 (앞 문제가 답을 알려 주지 않게)
+  const overlaps = [["Q01", "Q24"], ["Q03", "Q24"], ["Q05", "Q23"], ["Q18", "Q33"]];
+  const clashes = (a, b) => overlaps.some((pair) => pair.includes(a) && pair.includes(b));
+
   // 상황극 10편 + 편마다 같은 지역 퀴즈 하나(겹치지 않게) = 20문제를 섞는다.
   function startGame() {
     const scenes = data.rounds.flat().map((id) => data.episodes.find((e) => e.id === id));
     const pool = shuffle(data.quizzes);
+    const used = [];
     const quizzes = scenes.map((scene) => {
-      const at = pool.findIndex((q) => q.region === scene.region);
-      return at < 0 ? null : fromQuiz(pool.splice(at, 1)[0]);
+      const at = pool.findIndex((q) => q.region === scene.region && !used.some((id) => clashes(id, q.id)));
+      if (at < 0) return null;
+      const [quiz] = pool.splice(at, 1);
+      used.push(quiz.id);
+      return fromQuiz(quiz);
     }).filter(Boolean);
     state = { episodes: shuffle([...scenes, ...quizzes]), index: 0, results: [] };
     renderScene();
@@ -2055,7 +2063,7 @@ window.CONTENT = {
     let shown = 1;
 
     const setting = el("p", { class: "setting" }, episode.settingHidden || episode.setting);
-    const lines = el("ul", { class: "dialog", "aria-live": "polite" }, bubble(episode.lines[0], 0));
+    const lines = el("ul", { class: "dialog", "aria-live": "polite" }, bubble(episode.lines[0], 0, episode.lines));
     const side = el("div", { class: "side", "aria-live": "polite" });
     const info = infoColumn();
     const nav = el("div", { class: "nav" });
@@ -2070,7 +2078,7 @@ window.CONTENT = {
     function step() {
       if (shown < episode.pauseAfter) {
         side.replaceChildren(button("다음 대사", () => {
-          grow(scene, () => lines.append(bubble(episode.lines[shown], shown)));
+          grow(scene, () => lines.append(bubble(episode.lines[shown], shown, episode.lines)));
           shown++;
           step();
         }));
@@ -2090,7 +2098,7 @@ window.CONTENT = {
       setting.textContent = episode.setting;
       // 제목 옆에 O/X 도장
       scene.querySelector("h2").prepend(el("span", { class: correct ? "ox ok" : "ox no", role: "img", "aria-label": correct ? "정답" : "오답" }, correct ? "✓" : "✗"));
-      grow(scene, () => episode.lines.slice(shown).forEach((line, i) => lines.append(bubble(line, shown + i))));
+      grow(scene, () => episode.lines.slice(shown).forEach((line, i) => lines.append(bubble(line, shown + i, episode.lines))));
 
       const story = data.stories[episode.storyId];
       const last = state.index === state.episodes.length - 1;
